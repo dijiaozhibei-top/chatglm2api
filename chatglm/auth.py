@@ -17,6 +17,15 @@ class AuthManager:
         self._in_flight = 0
         self._max_inflight = config.get("runtime", {}).get("max_inflight_per_account", 2)
 
+    def _create_http_client(self, timeout: int = 30) -> httpx.AsyncClient:
+        proxy_cfg = self.config.get("proxy", {})
+        if proxy_cfg.get("enabled", False):
+            mode = proxy_cfg.get("mode", "http")
+            proxy_url = proxy_cfg.get(mode) or proxy_cfg.get("http")
+            if proxy_url:
+                return httpx.AsyncClient(timeout=timeout, proxy=proxy_url)
+        return httpx.AsyncClient(timeout=timeout)
+
     @property
     def is_valid(self) -> bool:
         return bool(self.token) or bool(self.cookies.get("chatglm_token"))
@@ -61,7 +70,8 @@ class AuthManager:
         if time.time() - self._last_refresh < interval:
             return False
         try:
-            async with httpx.AsyncClient(timeout=30) as client:
+            timeout = self.config.get("runtime", {}).get("request_timeout", 30)
+            async with self._create_http_client(timeout) as client:
                 resp = await client.post(
                     "https://chatglm.cn/api/user/refresh",
                     json={"refresh_token": refresh},

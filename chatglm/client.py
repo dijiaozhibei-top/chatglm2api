@@ -27,6 +27,22 @@ class ChatGLMClient:
         self.accounts.clear()
         self._init_accounts()
 
+    def _get_proxy(self) -> Optional[str]:
+        proxy_cfg = self.config.get("proxy", {})
+        if not proxy_cfg.get("enabled", False):
+            return None
+        mode = proxy_cfg.get("mode", "http")
+        url = proxy_cfg.get(mode) or proxy_cfg.get("http")
+        return url
+
+    def _create_http_client(self, timeout: int = None) -> httpx.AsyncClient:
+        if timeout is None:
+            timeout = self.config.get("runtime", {}).get("request_timeout", 300)
+        proxy_url = self._get_proxy()
+        if proxy_url:
+            return httpx.AsyncClient(timeout=timeout, proxy=proxy_url)
+        return httpx.AsyncClient(timeout=timeout)
+
     async def _acquire_account(self) -> Optional[AuthManager]:
         async with self._lock:
             for acct in self.accounts:
@@ -140,7 +156,7 @@ class ChatGLMClient:
 
     async def _sync_chat(self, account, api_base, body, model, use_web):
         timeout = self.config.get("runtime", {}).get("request_timeout", 300)
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with self._create_http_client(timeout) as client:
             resp = await client.post(
                 f"{api_base}/chat/completions",
                 json=body,
@@ -161,7 +177,7 @@ class ChatGLMClient:
         headers["Accept"] = "text/event-stream"
         cookies = self._make_cookies(account, use_web)
 
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with self._create_http_client(timeout) as client:
             async with client.stream(
                 "POST", f"{api_base}/chat/completions",
                 json=body, headers=headers, cookies=cookies

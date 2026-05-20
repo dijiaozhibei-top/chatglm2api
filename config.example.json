@@ -50,6 +50,14 @@
     }
   },
 
+  "proxy": {
+    "_说明": "代理配置，用于连接上游 ChatGLM API",
+    "enabled": false,
+    "http": "http://127.0.0.1:10808",
+    "socks5": "socks5://127.0.0.1:10808",
+    "mode": "http"
+  },
+
   "runtime": {
     "max_inflight_per_account": 2,
     "max_queue_size": 10,
